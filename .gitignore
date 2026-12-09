@@ -1,0 +1,5 @@
+# Zig build output and caches
+.zig-cache/
+zig-out/
+# Dependencies fetched by `zig build` (see build.zig.zon)
+zig-pkg/

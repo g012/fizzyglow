@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>glow — the two renderers side by side</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body { margin: 2rem; background: #101014; color: #d8d8e0; font: 14px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 1.1rem; font-weight: 600; }
+  table { border-collapse: collapse; }
+  td, th { padding: 0.4rem 0.9rem 0.4rem 0; text-align: left; vertical-align: middle; }
+  th { font-weight: 500; color: #9a9aa8; }
+  canvas { display: block; image-rendering: pixelated; border-radius: 4px; }
+  .bad { color: #ff7a7a; }
+  code { color: #f0c674; }
+</style>
+<h1>Each sprite drawn by the engine (CPU) and by the shaders (GPU), at the same instant</h1>
+<p id="status">Loading…</p>
+<p>Add your own: <input type="file" id="pick" accept=".glow" multiple> or <code>?file=URL</code>.
+   <label><input type="checkbox" id="play" checked> play</label></p>
+<table>
+  <thead><tr><th>sprite</th><th>CPU</th><th>GPU</th><th>difference ×8</th><th>mean / max (of 255)</th><th>ms per frame, CPU / GPU</th><th>auto picks</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script type="module">
+  import { loadEngine, Sprite } from "./glow.js";
+
+  const status = document.getElementById("status");
+  const rows = document.getElementById("rows");
+  const play = document.getElementById("play");
+  const engine = await loadEngine("./glow.wasm");
+  const entries = [];
+
+  function canvasFor(sprite) {
+    const canvas = document.createElement("canvas");
+    canvas.width = sprite.width;
+    canvas.height = sprite.height;
+    return canvas;
+  }
+
+  function add(name, bytes) {
+    const row = rows.insertRow();
+    row.insertCell().textContent = name;
+    try {
+      const cpu = new Sprite(engine, bytes, { renderer: "cpu" });
+      const gpu = new Sprite(engine, bytes, { renderer: "gpu" });
+      const auto = new Sprite(engine, bytes);
+      const canvases = [canvasFor(cpu), canvasFor(gpu), canvasFor(cpu)];
+      for (const canvas of canvases) row.insertCell().append(canvas);
+      const contexts = canvases.map((canvas) => canvas.getContext("2d", { willReadFrequently: true }));
+      entries.push({ cpu, gpu, auto, contexts, numbers: row.insertCell(), cost: row.insertCell(), picked: row.insertCell(), cpuMs: 0, gpuMs: 0, frames: 0 });
+    } catch (error) {
+      const cell = row.insertCell();
+      cell.colSpan = 6;
+      cell.className = "bad";
+      cell.textContent = error.message;
+    }
+  }
+
+  function frame(now) {
+    for (const entry of entries) {
+      const [cpuContext, gpuContext, diffContext] = entry.contexts;
+      try {
+        let start = performance.now();
+        entry.cpu.draw(cpuContext, now);
+        entry.cpuMs += performance.now() - start;
+        start = performance.now();
+        entry.gpu.draw(gpuContext, now);
+        entry.gpuMs += performance.now() - start;
+        entry.frames += 1;
+        entry.auto.draw(diffContext, now);
+        entry.picked.textContent = entry.auto.renderer;
+      } catch (error) {
+        entry.numbers.className = "bad";
+        entry.numbers.textContent = error.message;
+        continue;
+      }
+      const { width, height } = entry.cpu;
+      const a = cpuContext.getImageData(0, 0, width, height).data;
+      const b = gpuContext.getImageData(0, 0, width, height).data;
+      const diff = diffContext.createImageData(width, height);
+      let sum = 0;
+      let max = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        for (let c = 0; c < 3; c++) {
+          const d = Math.abs(a[i + c] - b[i + c]);
+          sum += d;
+          if (d > max) max = d;
+          diff.data[i + c] = Math.min(255, d * 8);
+        }
+        diff.data[i + 3] = 255;
+      }
+      diffContext.putImageData(diff, 0, 0);
+      entry.numbers.textContent = `${(sum / (width * height * 3)).toFixed(3)} / ${max}`;
+      entry.cost.textContent = `${(entry.cpuMs / entry.frames).toFixed(2)} / ${(entry.gpuMs / entry.frames).toFixed(2)}`;
+    }
+    // For a script to read: the worst of what is on the page.
+    document.body.dataset.frames = String(Number(document.body.dataset.frames || 0) + 1);
+    if (play.checked) requestAnimationFrame(frame);
+  }
+  play.addEventListener("change", () => { if (play.checked) requestAnimationFrame(frame); });
+
+  const asked = new URLSearchParams(location.search).getAll("file");
+  const names = asked.length ? asked : ["shade", "heart", "torch", "alien", "bot", "morphs"].map((name) => `samples/${name}.glow`);
+  for (const url of names) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`${response.status}`);
+      add(url.split("/").pop(), new Uint8Array(await response.arrayBuffer()));
+    } catch (error) {
+      const row = rows.insertRow();
+      row.insertCell().textContent = url;
+      const cell = row.insertCell();
+      cell.colSpan = 6;
+      cell.className = "bad";
+      cell.textContent = `could not be fetched (${error.message})`;
+    }
+  }
+  document.getElementById("pick").addEventListener("change", async (event) => {
+    for (const file of event.target.files) add(file.name, new Uint8Array(await file.arrayBuffer()));
+  });
+  status.textContent = "The third picture is the difference between the two, eight times over: it should be all but black.";
+  requestAnimationFrame(frame);
+</script>
+</html>

@@ -1,0 +1,13 @@
+.{
+    .name = .fizzyglow,
+    .version = "0.1.0",
+    .fingerprint = 0xdb8f1a6572efe490,
+    .minimum_zig_version = "0.17.0",
+    .paths = .{ "build.zig", "build.zig.zon", "plugin.zig", "plugin.zig.zon", "src", "samples", "web", "include", "README.md" },
+    .dependencies = .{
+        .fizzy = .{
+            .url = "https://github.com/fizzyedit/fizzy/releases/download/sdk-v0.2.32/fizzy-sdk-v0.2.32.tar.gz",
+            .hash = "fizzy-0.2.32-SGBwYwWtJwAi2ikiBFivlxWQw3mIdJ3wPADg4wQluNMM",
+        },
+    },
+}
