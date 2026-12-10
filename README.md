@@ -280,3 +280,11 @@ tools/                glowtool (CLI) et le générateur d'exemples
 include/glow.h        l'API C
 samples/              les exemples
 ```
+      "weight": 1,                // ce que pèse sa couleur là où des splats opaques se recouvrent
+Aucun splat n'en cache un autre : là où deux splats opaques se recouvrent, leurs couleurs se
+moyennent, chacune comptant pour sa couverture fois son `weight`. À poids égal c'est moitié-moitié
+(le fondu d'une trame en dégradé) ; un splat à `weight` 10 garde les dix onzièmes de sa couleur sur
+un voisin à 1 : un trait, une vitre, une grande forme posée sur une surface restent nets. Le poids
+dit à qui est la couleur, jamais combien c'est couvert : la couverture (et l'alpha de sortie) est
+la même quel que soit le poids. Absent, il vaut 1.
+

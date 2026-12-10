@@ -92,7 +92,7 @@ const StampKey = struct {
     outline: u64,
 };
 
-const Pair = struct { stamp: u32, glow: f32, body: f32 };
+const Pair = struct { stamp: u32, glow: f32, body: f32, weight: f32 };
 
 pub const Renderer = struct {
     gpa: Allocator,
@@ -161,7 +161,9 @@ pub const Renderer = struct {
             if (wb <= 0 and wg <= 0) continue;
             const stamp = self.stamp_list.items[pair.stamp];
             const col = c.col;
-            const gain: Px = .{ col[0] * wb, col[1] * wb, col[2] * wb, wb, col[0] * wg, col[1] * wg, col[2] * wg, 0 };
+            // Colour counts for coverage times weight; coverage itself is kept apart, unweighted.
+            const wk = wb * pair.weight;
+            const gain: Px = .{ col[0] * wk, col[1] * wk, col[2] * wk, wk, col[0] * wg, col[1] * wg, col[2] * wg, wb };
 
             const ox = @as(i32, @intCast((doc.margin + c.x) * scale)) + stamp.x0;
             const oy = @as(i32, @intCast((doc.margin + c.y) * scale)) + stamp.y0;
@@ -201,7 +203,7 @@ pub const Renderer = struct {
             for (0..dims.w) |px| {
                 const p = self.buf[row + px];
                 const weight = p[3];
-                const cov = @min(weight, 1);
+                const cov = @min(p[7], 1);
                 var c: [3]f32 = .{ p[4], p[5], p[6] };
                 if (weight > 1e-6) {
                     const k = cov / weight;
@@ -279,6 +281,7 @@ pub const Renderer = struct {
             .stamp = try self.stampFor(doc, look.geom, scale),
             .glow = look.glow,
             .body = look.body,
+            .weight = look.weight,
         };
         try self.pairs.put(self.gpa, pair_key, pair);
         return pair;
@@ -455,7 +458,7 @@ const Cells = struct {
     }
 };
 
-const Look = struct { geom: Geom, glow: f32, body: f32 };
+const Look = struct { geom: Geom, glow: f32, body: f32, weight: f32 };
 
 /// The splat a cell draws with, `t` of the way from splat `sa` to splat `sb`.
 fn lookFor(doc: *const Document, sa: u32, sb: u32, t: f32) Look {
@@ -490,6 +493,7 @@ fn lookFor(doc: *const Document, sa: u32, sb: u32, t: f32) Look {
         .geom = g,
         .glow = @max(mix(a.glow, b.glow, t), 0),
         .body = std.math.clamp(mix(a.body, b.body, t), 0, 1),
+        .weight = std.math.clamp(mix(a.weight, b.weight, t), 0.01, 100),
     };
 }
 
@@ -503,7 +507,8 @@ pub const Instance = extern struct {
     /// Rows of the radii table to morph between (see `shapeRadii`).
     shape_a: f32,
     shape_b: f32,
-    /// What a pixel fully inside the splat adds to the body layer: colour times weight, weight.
+    /// What a pixel fully inside the splat adds to the body layer: colour times its count in the
+    /// average (coverage times the splat's weight), and that count.
     body: [4]f32,
     /// What it adds to the light layer, exposure included.
     light: [3]f32,
@@ -520,7 +525,9 @@ pub const Instance = extern struct {
     /// How far the splat can reach from its centre, in cells: the half-size of its quad, before
     /// the pixel and a half of margin its antialiased edge needs.
     reach: f32,
-    _pad: [3]f32 = .{ 0, 0, 0 },
+    /// What it adds to coverage: kept beside the light layer, since it is not weighted.
+    cover: f32,
+    _pad: [2]f32 = .{ 0, 0 },
 };
 
 /// The cells of `state` as instances, in `out`. Returns how many: at most one per cell.
@@ -544,7 +551,7 @@ pub fn instances(doc: *const Document, state: State, out: []Instance) usize {
             .cell_y = @floatFromInt(doc.margin + c.y),
             .shape_a = @floatFromInt(g.shape_a),
             .shape_b = @floatFromInt(g.shape_b),
-            .body = .{ c.col[0] * wb, c.col[1] * wb, c.col[2] * wb, wb },
+            .body = .{ c.col[0] * wb * look.weight, c.col[1] * wb * look.weight, c.col[2] * wb * look.weight, wb * look.weight },
             .light = .{ c.col[0] * wg, c.col[1] * wg, c.col[2] * wg },
             .morph = g.morph,
             .size = g.size,
@@ -556,6 +563,7 @@ pub fn instances(doc: *const Document, state: State, out: []Instance) usize {
             .dx = g.dx,
             .dy = g.dy,
             .reach = g.size * @max(g.stretch, 1) * rmax,
+            .cover = wb,
         };
         n += 1;
     }
@@ -643,3 +651,40 @@ test "instances describe the cells the software renderer draws" {
     // No more than there is room for.
     try std.testing.expectEqual(@as(usize, 1), instances(&doc, .{}, out[0..1]));
 }
+
+test "a heavier splat keeps its colour where it overlaps a lighter one, and covers no more" {
+    const gpa = std.testing.allocator;
+    var doc = try Document.init(gpa, 2, 1);
+    defer doc.deinit();
+    doc.margin = 0;
+    doc.background = model.Color.rgb(0, 0, 0);
+    // Two opaque discs wide enough to overlap fully: red on the left cell, blue on the right.
+    const red: u8 = @intCast(doc.palette.items.len);
+    try doc.palette.append(gpa, model.Color.rgb(255, 0, 0));
+    try doc.palette.append(gpa, model.Color.rgb(0, 0, 255));
+    const plain = try doc.addSplat(.{ .name = "plain", .size = 3, .core = 1, .glow = 0, .body = 1 });
+    const heavy = try doc.addSplat(.{ .name = "heavy", .size = 3, .core = 1, .glow = 0, .body = 1, .weight = 9 });
+    const f = &doc.frames.items[0];
+    f.color[0] = red;
+    f.color[1] = red + 1;
+    f.splat[1] = @intCast(plain);
+
+    var renderer = Renderer.init(gpa);
+    defer renderer.deinit();
+    var px: [2 * 8 * 8 * 4]u8 = undefined;
+
+    f.splat[0] = @intCast(plain);
+    try renderer.render(&doc, .{}, 8, .premultiplied, &px);
+    const even = px[0..4].*;
+    f.splat[0] = @intCast(heavy);
+    try renderer.render(&doc, .{}, 8, .premultiplied, &px);
+    const led = px[0..4].*;
+
+    // Half and half, then nine parts red to one of blue.
+    try std.testing.expect(even[0] == even[2]);
+    try std.testing.expect(led[0] > even[0] and led[2] < even[2]);
+    try std.testing.expect(led[0] > 230);
+    // Coverage is what it was.
+    try std.testing.expectEqual(even[3], led[3]);
+}
+

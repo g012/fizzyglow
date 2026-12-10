@@ -119,7 +119,7 @@ pub fn write(doc: *const Document, w: *std.Io.Writer) !void {
     try w.writeAll("\n  ]\n}\n");
 }
 
-const splat_fields = [_][]const u8{ "size", "stretch", "rotation", "core", "power", "hole", "glow", "body", "dx", "dy" };
+const splat_fields = [_][]const u8{ "size", "stretch", "rotation", "core", "power", "hole", "glow", "body", "weight", "dx", "dy" };
 
 fn writeRows(w: *std.Io.Writer, cells: []const u8, width: u32, height: u32) !void {
     try w.writeByte('[');

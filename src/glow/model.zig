@@ -222,6 +222,11 @@ pub const Splat = struct {
     glow: f32 = 1.0,
     /// Opaque coverage. This is what lets a dark sprite hide what is behind it.
     body: f32 = 0,
+    /// How much this splat counts where opaque splats overlap. They do not cover one another:
+    /// their colours average, each counting for its coverage times this. At 1 two splats meet
+    /// half and half; at 10 this one keeps nine tenths of its colour over a neighbour at 1. It
+    /// changes whose colour it is, never how much is covered.
+    weight: f32 = 1.0,
     /// Offset of the centre, in cells.
     dx: f32 = 0,
     dy: f32 = 0,

@@ -59,13 +59,15 @@ int glow_render_blend(glow_sprite *sprite, uint32_t frame_a, uint32_t frame_b, f
 typedef struct glow_instance {
     float cell_x, cell_y;   /* the cell, in cells from the top-left of the render, margin included */
     float shape_a, shape_b; /* rows of the radii table to morph between */
-    float body[4];          /* added to the body layer where the splat is full: rgb * weight, weight */
+    float body[4];          /* added to the body layer where the splat is full: rgb * count, count
+                               (count = coverage * the splat's weight) */
     float light[3];         /* added to the light layer, exposure included */
     float morph;            /* 0..1 from shape_a to shape_b */
     float size, stretch, rotation, core;
     float power, hole, dx, dy;
     float reach;            /* half-size of the quad in cells, before 1.5 pixels of edge */
-    float pad[3];
+    float cover;            /* added to coverage, in the light layer's fourth channel */
+    float pad[2];
 } glow_instance;
 
 /* sizeof(glow_instance) / sizeof(float), for a renderer to check its layout against. */

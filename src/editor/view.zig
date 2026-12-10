@@ -531,6 +531,7 @@ fn drawSplats(ed: *Editor) void {
     _ = slide(ed, @src(), "hole {d:0.2}", &s.hole, 0, 0.95, 0.01, tag);
     _ = slide(ed, @src(), "glow {d:0.2}", &s.glow, 0, 4, 0.01, tag);
     _ = slide(ed, @src(), "body {d:0.2}", &s.body, 0, 1, 0.01, tag);
+    _ = slide(ed, @src(), "weight {d:0.1}", &s.weight, 0.1, 20, 0.1, tag);
     _ = slide(ed, @src(), "offset x {d:0.2}", &s.dx, -1, 1, 0.01, tag);
     _ = slide(ed, @src(), "offset y {d:0.2}", &s.dy, -1, 1, 0.01, tag);
 }

@@ -29,8 +29,9 @@ export async function loadEngine(url) {
 // there and copied to the 2D canvas it belongs on. A context per sprite would run into the
 // browser's limit on contexts after a dozen, and pay for its shaders each time one appeared.
 //
-// Two passes. Every splat is a quad added into two half-float layers (body: colour × weight and
-// weight; light: colour), which is what makes the result independent of the order of the cells.
+// Two passes. Every splat is a quad added into two half-float layers (body: colour × its count
+// in the average, and that count; light: colour, and coverage), which is what makes the result
+// independent of the order of the cells.
 // Then one triangle resolves the layers into the picture.
 
 const SPLAT_VERTEX = `#version 300 es
@@ -40,7 +41,7 @@ layout(location = 1) in vec4 aBody;   // rgb * weight, weight
 layout(location = 2) in vec4 aLight;  // rgb, morph
 layout(location = 3) in vec4 aGeomA;  // size, stretch, rotation (degrees), core
 layout(location = 4) in vec4 aGeomB;  // power, hole, dx, dy
-layout(location = 5) in vec4 aReach;  // reach in cells
+layout(location = 5) in vec4 aReach;  // reach in cells, coverage
 uniform vec2 uSize;                   // the picture, in pixels
 uniform float uScale;                 // pixels per cell
 out vec2 vLocal;                      // pixels from the splat's centre, y down
@@ -48,7 +49,7 @@ flat out vec4 vBody;
 flat out vec3 vLight;
 flat out vec4 vShape;                 // shape a, shape b, morph, core
 flat out vec4 vRadii;                 // rx, ry, cos, sin
-flat out vec2 vFall;                  // power, hole
+flat out vec3 vFall;                  // power, hole, coverage
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   vec2 centre = (aCell.xy + 0.5 + aGeomB.zw) * uScale;
@@ -60,7 +61,7 @@ void main() {
   vLight = aLight.rgb;
   vShape = vec4(aCell.zw, aLight.w, aGeomA.w);
   vRadii = vec4(aGeomA.x * uScale, aGeomA.x * aGeomA.y * uScale, cos(turn), sin(turn));
-  vFall = aGeomB.xy;
+  vFall = vec3(aGeomB.xy, aReach.y);
 }`;
 
 const SPLAT_FRAGMENT = `#version 300 es
@@ -71,7 +72,7 @@ flat in vec4 vBody;
 flat in vec3 vLight;
 flat in vec4 vShape;
 flat in vec4 vRadii;
-flat in vec2 vFall;
+flat in vec3 vFall;
 layout(location = 0) out vec4 oBody;
 layout(location = 1) out vec4 oLight;
 const float TAU = 6.283185307179586;
@@ -110,7 +111,8 @@ void main() {
   if (d > core) value = pow(1.0 - (d - core) / (edge - core), power);
   if (hole > 0.0 && d < hole) value *= pow(d / hole, 2.0 * power);
   oBody = vBody * value;
-  oLight = vec4(vLight * value, 0.0);
+  // The light layer's spare channel carries coverage, which the body layer's weights are not.
+  oLight = vec4(vLight * value, vFall.z * value);
 }`;
 
 const RESOLVE_VERTEX = `#version 300 es
@@ -136,8 +138,9 @@ vec3 encode(vec3 c) {
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec4 body = texelFetch(uBody, at, 0);
-  vec3 c = texelFetch(uLight, at, 0).rgb;
-  float cover = min(body.a, 1.0);
+  vec4 light = texelFetch(uLight, at, 0);
+  vec3 c = light.rgb;
+  float cover = min(light.a, 1.0);
   if (body.a > 1e-6) c += body.rgb * (cover / body.a);
   c += uBackground * (1.0 - cover);
   // Light past full brightness spills into the other channels: a hot core goes white.
