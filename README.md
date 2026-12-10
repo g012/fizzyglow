@@ -26,6 +26,7 @@ zig build -Doptimize=ReleaseFast   # même mode d'optimisation que le fizzy dist
 zig build test                # tests du cœur
 zig build tool                # zig-out/bin/glowtool : rendu en ligne de commande
 zig build samples             # régénère samples/*.glow
+zig build backdrops           # régénère samples/backdrops/*.glow
 zig build lib                 # zig-out/lib/libglow.a + include/glow.h, pour un jeu
 zig build wasm                # zig-out/web/ : glow.wasm + glow.js, le player pour une page web
 ```
@@ -99,7 +100,6 @@ Des sprites originaux, écrits depuis `tools/samples.zig` (qui sert aussi d'exem
 | `torch.glow` | Une seule frame qui brûle : la flamme est un dégradé de palette qu'un cycle fait monter. |
 | `bot.glow` | Du pixel art dur ordinaire, avec de la lumière seulement là où il y en a : une visière, une antenne. |
 | `morphs.glow` | Chaque forme de base qui se transforme en une autre. |
-
 | `mage.glow` | Un sprite façon 16 bits vu sur un tube : seize couleurs, des ombres tramées, et un point de phosphore plus large que sa cellule qui fond la trame en dégradés. Il respire, cligne des yeux, et son cristal enfle. |
 | `crt-compare.glow` | Le même mage deux fois, mêmes cellules et mêmes couleurs : en pixels durs à gauche, en points de phosphore à droite. |
 | `dusk.glow` | Un crépuscule sur un lac en dix-huit couleurs : ciel tramé en 4×4, reflets en stries, scintillement par cycle de palette. |
@@ -114,8 +114,72 @@ un dégradé. Aplati, il laisse entre les rangées un creux sombre, les lignes d
 sur quoi comptait le pixel art des consoles 16 bits, dessiné avec peu de couleurs pour un écran qui
 les mélangeait. `tools/samples.zig` contient aussi les deux trames (2×2 pour les volumes d'un
 sprite, 4×4 pour un ciel).
+
 `samples/previews/` contient une planche de huit instants de chaque exemple, et une capture de
 l'éditeur (`editor.png`).
+
+### Les décors (`samples/backdrops/`)
+
+Trois fonds de 160×100 cellules, à la manière des décors d'un jeu d'aventure point-and-click, écrits
+depuis `tools/backdrops.zig`. Chacun existe en `.glow` et en PNG 1920×1200 (12 pixels par cellule).
+
+| Fichier | La scène |
+|---|---|
+| `neon-street` | Une rue après la pluie, vue de face : trois façades, des enseignes, un métro aérien, la chaussée qui reflète tout. |
+| `clockmaker` | L'atelier d'un horloger où rien n'est d'aplomb : horloge penchée, papier peint, engrenages, potions. |
+| `lantern-harbour` | Un port au moment où les lampes s'allument : phare, maisons, quai, voilier, ponton. |
+
+Ce n'est pas du pixel art passé dans un filtre. Une cellule n'y est pas un carré : c'est un splat
+de la forme que demande sa matière, souvent plus grand que sa cellule, et là où deux splats se
+recouvrent leurs couleurs se mélangent.
+
+- **Un splat par brique.** Un mur est un treillis : chaque brique est un seul splat, large de deux
+  cellules, décalé d'un rang à l'autre ; les autres cellules sont vides ou tiennent le joint. Même
+  principe pour les dalles (4×3), les pierres du quai (4×2), les pavés hexagonaux, les planches
+  et les tuiles en écailles (une forme dessinée pour ça).
+- **Des formes tournées.** Le feuillage est une forme de feuille tournée de huit façons, l'herbe
+  une forme de brin penchée de cinq.
+- **Des formes comme objets.** Chaque engrenage de l'atelier est un seul splat (une forme dentée,
+  évidée au centre) ; les lettres des enseignes sont les formes de base (anneau, triangle, croix,
+  losange) ; le faisceau du phare est un seul coin de lumière long de seize cellules.
+- **De la lumière seule.** Halos, reflets en étoile, pluie, rayon de lune : des splats sans
+  matière (`body` 0), qui s'ajoutent à ce qu'ils recouvrent.
+- **Des cycles de palette**, comme à l'époque : le panneau publicitaire, un néon qui lâche, le
+  balancier, la potion, le scintillement de l'eau, le phare.
+
+Une règle du format compte ici : deux splats opaques qui se recouvrent se *mélangent*, l'ordre ne
+joue pas. Une grande forme qui doit garder sa couleur (un engrenage sur le papier peint) a donc
+besoin qu'on vide les cellules sous elle (`Painter.hole` dans l'outil) ou, plus simplement, d'un
+`weight` élevé : c'est ce que font les grandes scènes ci-dessous.
+
+#### Les grandes scènes, 256 cellules de côté
+
+Trois autres, à la taille maximale d'un document (PNG 2048×2048, 8 pixels par cellule), chacune
+dans son fichier sous `tools/scenes/` et écrite par `zig build scene-<nom>` (ou toutes par
+`zig build backdrops`) :
+
+| Fichier | La scène |
+|---|---|
+| `valley` | Une vallée au couchant : deux chaînes, une chute d'eau, un village, un moulin, un pont en dos d'âne, et l'arbre qui encadre le tout. |
+| `skybridge` | Une passerelle entre des tours, la nuit, sous la pluie : le canyon en perspective, ses enseignes, son trafic. |
+| `greenhouse` | La serre d'une botaniste, en fin d'après-midi : la verrière, son ombre sur le damier, des plantes de toutes les formes. |
+
+Ce qu'elles ajoutent au peintre :
+
+- **Des traits qui pèsent.** `Kit.init(&p, true)` donne du poids aux traits, aux vitres et aux
+  néons : ils traversent une surface sans s'y fondre.
+- **Du relief.** `Mat.bevel` éclaircit le bord d'une forme tourné vers `Painter.sun` et fonce le
+  bord opposé ; chaque caisse, chaque toit, chaque rocher y gagne un volume.
+- **De l'ombre et de la lumière posées après coup.** `gainBlob`, `gainPoly`, `gainShape` puis
+  `finish` : une ombre portée ou une nappe de lumière reprend la couleur de chaque cellule un peu
+  plus bas ou plus haut sur sa propre rampe.
+- **Des surfaces calculées cellule par cellule** (`dab`, `cell`) : les faces d'une montagne lues
+  dans la pente de sa crête, les strates d'une falaise, une façade en perspective.
+- **Des voiles.** Une cellule sur deux ou trois prise pour un splat doux d'une autre couleur :
+  ses voisins s'y mélangent, et c'est de la brume ou de la fumée.
+
+Le début de `tools/backdrops.zig` est un petit peintre réutilisable : rampes de couleurs, matières
+(`Mat` : rampe + splats + treillis), tons en dégradé, lumières, polygones, reflets.
 
 ```sh
 zig build tool
@@ -249,6 +313,7 @@ défaut.
       "hole": 0,                  // 0..1 : creuse le centre (anneaux)
       "glow": 1.5,                // lumière additive
       "body": 0,                  // couverture opaque, 0..1
+      "weight": 1,                // ce que pèse sa couleur là où des splats opaques se recouvrent
       "dx": 0, "dy": 0 }          // décalage du centre, en cellules
   ],
 
@@ -283,6 +348,13 @@ tous les nombres du splat aussi, et le contour par ses rayons. Vide ↔ pleine :
 le `body` (moyenne pondérée des couleurs, avec une couverture) et la lumière (purement additive),
 le tout en lumière linéaire, converti en sRGB à la fin.
 
+Aucun splat n'en cache un autre : là où deux splats opaques se recouvrent, leurs couleurs se
+moyennent, chacune comptant pour sa couverture fois son `weight`. À poids égal c'est moitié-moitié
+(le fondu d'une trame en dégradé) ; un splat à `weight` 10 garde les dix onzièmes de sa couleur sur
+un voisin à 1 : un trait, une vitre, une grande forme posée sur une surface restent nets. Le poids
+dit à qui est la couleur, jamais combien c'est couvert : la couverture (et l'alpha de sortie) est
+la même quel que soit le poids. Absent, il vaut 1.
+
 ## Organisation
 
 ```
@@ -293,12 +365,6 @@ web/                  le player web : glow.js (GPU avec repli CPU) et sa page de
 tools/                glowtool (CLI) et le générateur d'exemples
 include/glow.h        l'API C
 samples/              les exemples
+samples/backdrops/    les décors, en .glow et en PNG
+tools/scenes/         les grandes scènes, une par fichier
 ```
-      "weight": 1,                // ce que pèse sa couleur là où des splats opaques se recouvrent
-Aucun splat n'en cache un autre : là où deux splats opaques se recouvrent, leurs couleurs se
-moyennent, chacune comptant pour sa couverture fois son `weight`. À poids égal c'est moitié-moitié
-(le fondu d'une trame en dégradé) ; un splat à `weight` 10 garde les dix onzièmes de sa couleur sur
-un voisin à 1 : un trait, une vitre, une grande forme posée sur une surface restent nets. Le poids
-dit à qui est la couleur, jamais combien c'est couvert : la couverture (et l'alpha de sortie) est
-la même quel que soit le poids. Absent, il vaut 1.
-

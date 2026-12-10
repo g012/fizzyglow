@@ -50,6 +50,44 @@ pub fn build(b: *std.Build) void {
     const samples_step = b.step("samples", "Regenerate samples/*.glow");
     samples_step.dependOn(&run_samples.step);
 
+    const backdrops = b.addExecutable(.{
+        .name = "glow-backdrops",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/backdrops.zig"),
+            .target = host,
+            .optimize = tool_optimize,
+            .imports = &.{.{ .name = "glow", .module = glow_host }},
+        }),
+    });
+    const run_backdrops = b.addRunArtifact(backdrops);
+    run_backdrops.addArg("samples/backdrops");
+    const backdrops_step = b.step("backdrops", "Regenerate samples/backdrops/*.glow");
+    backdrops_step.dependOn(&run_backdrops.step);
+
+    // The large scenes, 256 cells a side, each its own program around the same painter:
+    // `zig build scene-<name>` writes one of them, `zig build backdrops` all.
+    const painter = b.createModule(.{
+        .root_source_file = b.path("tools/backdrops.zig"),
+        .target = host,
+        .optimize = tool_optimize,
+        .imports = &.{.{ .name = "glow", .module = glow_host }},
+    });
+    for ([_][]const u8{ "valley", "skybridge", "greenhouse" }) |name| {
+        const scene = b.addExecutable(.{
+            .name = b.fmt("glow-scene-{s}", .{name}),
+            .root_module = b.createModule(.{
+                .root_source_file = b.path(b.fmt("tools/scenes/{s}.zig", .{name})),
+                .target = host,
+                .optimize = tool_optimize,
+                .imports = &.{ .{ .name = "glow", .module = glow_host }, .{ .name = "backdrops", .module = painter } },
+            }),
+        });
+        const run_scene = b.addRunArtifact(scene);
+        run_scene.addArg("samples/backdrops");
+        b.step(b.fmt("scene-{s}", .{name}), b.fmt("Regenerate samples/backdrops/{s}.glow", .{name})).dependOn(&run_scene.step);
+        backdrops_step.dependOn(&run_scene.step);
+    }
+
     // The runtime as a C library, for engines that are not written in Zig.
     const lib = b.addLibrary(.{
         .name = "glow",
