@@ -100,7 +100,7 @@
   play.addEventListener("change", () => { if (play.checked) requestAnimationFrame(frame); });
 
   const asked = new URLSearchParams(location.search).getAll("file");
-  const names = asked.length ? asked : ["shade", "heart", "torch", "alien", "bot", "morphs"].map((name) => `samples/${name}.glow`);
+  const names = asked.length ? asked : ["mage", "crt-compare", "dusk", "shade", "heart", "torch", "alien", "bot", "morphs"].map((name) => `samples/${name}.glow`);
   for (const url of names) {
     try {
       const response = await fetch(url);

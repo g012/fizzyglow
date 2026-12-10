@@ -100,6 +100,20 @@ Des sprites originaux, écrits depuis `tools/samples.zig` (qui sert aussi d'exem
 | `bot.glow` | Du pixel art dur ordinaire, avec de la lumière seulement là où il y en a : une visière, une antenne. |
 | `morphs.glow` | Chaque forme de base qui se transforme en une autre. |
 
+| `mage.glow` | Un sprite façon 16 bits vu sur un tube : seize couleurs, des ombres tramées, et un point de phosphore plus large que sa cellule qui fond la trame en dégradés. Il respire, cligne des yeux, et son cristal enfle. |
+| `crt-compare.glow` | Le même mage deux fois, mêmes cellules et mêmes couleurs : en pixels durs à gauche, en points de phosphore à droite. |
+| `dusk.glow` | Un crépuscule sur un lac en dix-huit couleurs : ciel tramé en 4×4, reflets en stries, scintillement par cycle de palette. |
+
+### Le rendu « tube cathodique »
+
+Les trois derniers exemples partagent un splat, `crt dot` : un disque de rayon 1,55 cellule, aplati
+à 0,54 (`stretch`), opaque (`body` 1) avec un peu de lumière (`glow` 0,16). Plus large que sa
+cellule, il recouvre ses voisins de gauche et de droite, et là où deux points se recouvrent leurs
+couleurs se moyennent : un damier de deux bleus devient un troisième bleu, une bande tramée devient
+un dégradé. Aplati, il laisse entre les rangées un creux sombre, les lignes de balayage. C'est ce
+sur quoi comptait le pixel art des consoles 16 bits, dessiné avec peu de couleurs pour un écran qui
+les mélangeait. `tools/samples.zig` contient aussi les deux trames (2×2 pour les volumes d'un
+sprite, 4×4 pour un ciel).
 `samples/previews/` contient une planche de huit instants de chaque exemple, et une capture de
 l'éditeur (`editor.png`).
 
