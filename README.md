@@ -154,7 +154,7 @@ besoin qu'on vide les cellules sous elle (`Painter.hole` dans l'outil) ou, plus 
 
 #### Les grandes scènes, 256 cellules de côté
 
-Trois autres, à la taille maximale d'un document (PNG 2048×2048, 8 pixels par cellule), chacune
+Six autres, à la taille maximale d'un document (PNG 2048×2048, 8 pixels par cellule), chacune
 dans son fichier sous `tools/scenes/` et écrite par `zig build scene-<nom>` (ou toutes par
 `zig build backdrops`) :
 
@@ -163,6 +163,9 @@ dans son fichier sous `tools/scenes/` et écrite par `zig build scene-<nom>` (ou
 | `valley` | Une vallée au couchant : deux chaînes, une chute d'eau, un village, un moulin, un pont en dos d'âne, et l'arbre qui encadre le tout. |
 | `skybridge` | Une passerelle entre des tours, la nuit, sous la pluie : le canyon en perspective, ses enseignes, son trafic. |
 | `greenhouse` | La serre d'une botaniste, en fin d'après-midi : la verrière, son ombre sur le damier, des plantes de toutes les formes. |
+| `beuvray-chaume` | Le Mont Beuvray, à l'aube, depuis la Chaume : les Alpes et le Mont Blanc en découpe, les collines de l'Autunois dans la mer de brouillard, le bocage, la chapelle, la croix, la table d'orientation. |
+| `beuvray-couvent` | Le couvent des Cordeliers du Beuvray comme s'il était encore debout, vers 1450, une fin d'après-midi d'octobre : l'église et sa flèche, le cloître, le potager, la porterie. Une évocation : aucune image n'en reste. |
+| `beuvray-queules` | Un chemin creux de la hêtraie, le matin : les queules, ces vieux hêtres jadis plessés en haie, un reste du rempart, un chevreuil dans la trouée. |
 
 Ce qu'elles ajoutent au peintre :
 

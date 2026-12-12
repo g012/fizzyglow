@@ -72,7 +72,7 @@ pub fn build(b: *std.Build) void {
         .optimize = tool_optimize,
         .imports = &.{.{ .name = "glow", .module = glow_host }},
     });
-    for ([_][]const u8{ "valley", "skybridge", "greenhouse" }) |name| {
+    for ([_][]const u8{ "valley", "skybridge", "greenhouse", "beuvray-chaume", "beuvray-couvent", "beuvray-queules" }) |name| {
         const scene = b.addExecutable(.{
             .name = b.fmt("glow-scene-{s}", .{name}),
             .root_module = b.createModule(.{
